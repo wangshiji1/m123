@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工业传感器时序数据平台</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-left">
+            <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            <h1>工业传感器时序数据平台</h1>
+        </div>
+        <div class="header-right">
+            <span class="status-dot"></span>
+            <span id="connectionStatus">连接中...</span>
+        </div>
+    </header>
+
+    <main class="app-main">
+        <aside class="sidebar">
+            <div class="panel">
+                <h3 class="panel-title">查询条件</h3>
+                <div class="form-group">
+                    <label>传感器ID</label>
+                    <select id="sensorSelect"><option value="">请先加载传感器</option></select>
+                </div>
+                <div class="form-group">
+                    <label>传感器类型</label>
+                    <select id="sensorTypeSelect">
+                        <option value="">全部类型</option>
+                        <option value="temperature">温度</option>
+                        <option value="humidity">湿度</option>
+                        <option value="pressure">压力</option>
+                        <option value="vibration">振动</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>时间范围</label>
+                    <select id="timeRange">
+                        <option value="-15m">最近15分钟</option>
+                        <option value="-1h" selected>最近1小时</option>
+                        <option value="-6h">最近6小时</option>
+                        <option value="-24h">最近24小时</option>
+                        <option value="-7d">最近7天</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>稳态阈值 (%)</label>
+                    <input type="number" id="steadyThreshold" value="5" min="1" max="50" step="1">
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="enableAnomaly" checked>
+                        启用异常检测
+                    </label>
+                </div>
+                <div class="form-group" id="anomalyMethodGroup">
+                    <label>异常检测方法</label>
+                    <select id="anomalyMethod">
+                        <option value="combined">综合检测</option>
+                        <option value="zscore">Z-score</option>
+                        <option value="iqr">IQR 四分位</option>
+                        <option value="rolling">滚动窗口</option>
+                        <option value="spike">突变尖峰</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary" id="queryBtn">查询数据</button>
+                <button class="btn btn-outline" id="refreshBtn">刷新传感器列表</button>
+                <button class="btn btn-outline" id="openArchiveBtn">数据归档</button>
+            </div>
+
+            <div class="panel">
+                <h3 class="panel-title">传感器列表</h3>
+                <div id="sensorList" class="sensor-list"></div>
+            </div>
+        </aside>
+
+        <section class="content">
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-label">最大值</div>
+                    <div class="stat-value" id="statMax">--</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">最小值</div>
+                    <div class="stat-value" id="statMin">--</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">均值</div>
+                    <div class="stat-value" id="statMean">--</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">波动率</div>
+                    <div class="stat-value" id="statVolatility">--</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">变异系数</div>
+                    <div class="stat-value" id="statCV">--</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">稳态时长</div>
+                    <div class="stat-value" id="statSteady">--</div>
+                </div>
+                <div class="stat-card stat-card-anomaly">
+                    <div class="stat-label">异常点数</div>
+                    <div class="stat-value" id="statAnomaly">--</div>
+                </div>
+            </div>
+
+            <div class="chart-row">
+                <div class="chart-card chart-card-large">
+                    <div class="chart-header">
+                        <h3>时序曲线</h3>
+                        <div class="chart-actions">
+                            <button class="btn-sm" id="exportCSV">导出CSV</button>
+                            <button class="btn-sm" id="exportExcel">导出Excel</button>
+                        </div>
+                    </div>
+                    <div id="timeSeriesChart" class="chart-container"></div>
+                </div>
+            </div>
+
+            <div class="chart-row chart-row-2col">
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3>多传感器对比</h3>
+                    </div>
+                    <div id="compareChart" class="chart-container"></div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3>极值与分布</h3>
+                    </div>
+                    <div id="distributionChart" class="chart-container"></div>
+                </div>
+            </div>
+
+            <div class="chart-row chart-row-2col">
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3>波动率趋势</h3>
+                    </div>
+                    <div id="volatilityChart" class="chart-container"></div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3>稳态区间</h3>
+                    </div>
+                    <div id="steadyChart" class="chart-container"></div>
+                </div>
+            </div>
+
+            <div class="panel" id="drilldownPanel" style="display:none;">
+                <div class="chart-header">
+                    <h3>数据下钻</h3>
+                    <button class="btn-sm" id="closeDrilldown">关闭</button>
+                </div>
+                <div id="drilldownChart" class="chart-container" style="height:300px;"></div>
+                <div id="drilldownTable" class="data-table-wrap"></div>
+            </div>
+
+            <div class="panel" id="archivePanel" style="display:none;">
+                <div class="chart-header">
+                    <h3>数据归档管理</h3>
+                    <button class="btn-sm" id="closeArchive">关闭</button>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0;">
+                    <div>
+                        <h4 style="margin-bottom: 12px; color: var(--text-secondary); font-size: 13px;">执行归档</h4>
+                        <div class="form-group">
+                            <label>归档粒度</label>
+                            <select id="archivePeriod">
+                                <option value="daily">日归档</option>
+                                <option value="weekly">周归档</option>
+                                <option value="monthly">月归档</option>
+                                <option value="quarterly">季归档</option>
+                                <option value="yearly">年归档</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="archiveDelete">
+                                归档后删除主库数据
+                            </label>
+                        </div>
+                        <button class="btn btn-primary" id="executeArchive" style="width:100%;">执行归档</button>
+                    </div>
+                    <div>
+                        <h4 style="margin-bottom: 12px; color: var(--text-secondary); font-size: 13px;">存储统计</h4>
+                        <div id="archiveStats" style="font-size:13px;color:var(--text-secondary);">加载中...</div>
+                    </div>
+                </div>
+                <div>
+                    <h4 style="margin-bottom: 12px; color: var(--text-secondary); font-size: 13px;">归档文件列表</h4>
+                    <div id="archiveList" class="data-table-wrap" style="max-height: 300px;"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
